@@ -1,41 +1,14 @@
 package app
 
 import (
-	"fmt"
+	"context"
 
 	upgradetypes "cosmossdk.io/x/upgrade/types"
-	v12 "github.com/xrplevm/node/v12/app/upgrades/v12"
+	"github.com/cosmos/cosmos-sdk/types/module"
 )
 
-// setupUpgradeHandlers registers only the current upgrade. Delete the previous
-// app/upgrades/v<version>/ when adding a new one: its release tag keeps it.
 func (app *App) setupUpgradeHandlers() {
-	app.UpgradeKeeper.SetUpgradeHandler(
-		v12.UpgradeName,
-		v12.CreateUpgradeHandler(
-			app.mm,
-			app.configurator,
-			app.keys,
-			app.FastUpgradeKeeper,
-		),
-	)
-
-	// When a planned update height is reached, the old binary will panic
-	// writing on disk the height and name of the update that triggered it
-	// This will read that value, and execute the preparations for the upgrade.
-	upgradeInfo, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
-	if err != nil {
-		panic(fmt.Errorf("failed to read upgrade info from disk: %w", err))
-	}
-
-	if app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
-		return
-	}
-
-	if upgradeInfo.Name == v12.UpgradeName {
-		storeUpgrades := v12.StoreUpgrades()
-
-		// configure store loader that checks if version == upgradeHeight and applies store upgrades
-		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storeUpgrades))
-	}
+	app.UpgradeKeeper.SetUpgradeHandler("v12.0.1-devnet.4", func(ctx context.Context, _ upgradetypes.Plan, vm module.VersionMap) (module.VersionMap, error) {
+		return app.mm.RunMigrations(ctx, app.configurator, vm)
+	})
 }
